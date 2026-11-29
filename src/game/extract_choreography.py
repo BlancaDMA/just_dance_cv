@@ -1,13 +1,8 @@
 """
-Extrae la coreografía de referencia de un vídeo: la posición del guante amarillo
-en cada frame. 
-Se ejecuta UNA vez por vídeo (offline), antes de jugar
+Extrae la posición del guante amarillo en cada frame de un vídeo seleccionado
+Se ejecuta UNA vez por coreografia, para tener los datos de esta
 
 Genera: t, x, y, detectado, fps
-
-Controles de la ventana de previsualización:
-    s -> guardar las imágenes intermedias del frame actual
-    q -> parar
 """
 import cv2
 import numpy as np
@@ -19,16 +14,16 @@ CONFIGURACIÓN
 """
 VIDEO_NAME = "coreografia.mp4"     #el vídeo tiene que estar en data/choreographies/
 
-#rango HSV del amarillo del guante (búscalo con get_hsv_color_ranges de la Práctica 1)
+#rango HSV del amarillo del guante (get_hsv_color_ranges de la Práctica 1)
 LIGHT_YELLOW = (18, 60, 180)
 DARK_YELLOW = (40, 255, 255)
 
-#zona del vídeo donde se busca el guante, en fracción del ancho/alto.
-#deja fuera los laterales (destellos), arriba (puntuación) y abajo (letras, pictogramas).
+#zona del vídeo donde se busca el guante
+#deja fuera los laterales (hay destellos), arriba (la puntuación del vídeo) y abajo (letras y el dibujo)
 ROI = (0.25, 0.15, 0.75, 0.85)     #(x_ini, y_ini, x_fin, y_fin)
 
 MIN_AREA = 30                      #area mínima de la mancha para contar como guante
-SHOW = True                        #False para no ver el proyecto
+SHOW = False                        #False para no ver el proyecto
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VIDEO_PATH = os.path.join(ROOT, "data", "choreographies", VIDEO_NAME)
@@ -49,29 +44,30 @@ def detect_glove(frame):
     Busca el guante amarillo dentro de la ROI
     """
     pasos = {}
+    #pasamos la ROI de fracciones a píxeles y recortamos el frame
     h, w = frame.shape[:2]
     x0, y0 = int(ROI[0] * w), int(ROI[1] * h)
     x1, y1 = int(ROI[2] * w), int(ROI[3] * h)
     roi = frame[y0:y1, x0:x1]
     pasos["0_roi"] = roi
 
-    #1 espacio HSV: Práctica 1
-    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+    #1 espacio HSV
+    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV) #así el amarillo se detecta aunque cambie la iluminación
 
-    # 2 máscara del amarillo Práctica 1
+    #2 máscara del amarillo
     mask = cv2.inRange(hsv, LIGHT_YELLOW, DARK_YELLOW)
     pasos["1_mascara"] = mask
 
-    #3 apertura para quitar puntitos sueltos (idea de custom_erode/custom_dilate Práctica 3)
+    #3 apertura para quitar puntitos sueltos
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     pasos["2_morfologia"] = mask
 
     #4 nos quedamos con la mancha amarilla más grande
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if len(contours) == 0:
-        return None, pasos
+        return None, pasos #no hay nada amarillo en este frame
     c = max(contours, key=cv2.contourArea)
-    if cv2.contourArea(c) < MIN_AREA:
+    if cv2.contourArea(c) < MIN_AREA:   #si es demasiado pequeña probablemente ruido
         return None, pasos
 
     #5 centro de la mancha con los momentos
@@ -84,7 +80,7 @@ def detect_glove(frame):
     cv2.circle(dibujo, (int(cx), int(cy)), 6, (0, 0, 255), -1)
     pasos["3_guante"] = dibujo
 
-    #normalizado entre 0 y 1 para poder compararlo con la cámara de la jugadora
+    #coordenadas normalizadas respecto a la ROI
     return (cx / roi.shape[1], cy / roi.shape[0]), pasos
 
 
