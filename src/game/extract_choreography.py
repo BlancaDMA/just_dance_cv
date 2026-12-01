@@ -23,7 +23,6 @@ DARK_YELLOW = (40, 255, 255)
 ROI = (0.25, 0.15, 0.75, 0.85)     #(x_ini, y_ini, x_fin, y_fin)
 
 MIN_AREA = 30                      #area mínima de la mancha para contar como guante
-SHOW = False                        #False para no ver el proyecto
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VIDEO_PATH = os.path.join(ROOT, "data", "choreographies", VIDEO_NAME)
@@ -112,47 +111,30 @@ while True:
         xs.append(pos[0])
         ys.append(pos[1])
 
-    if SHOW:
-        h, w = frame.shape[:2]
-        cv2.rectangle(frame, (int(ROI[0] * w), int(ROI[1] * h)), (int(ROI[2] * w), int(ROI[3] * h)), (255, 255, 255), 1)
-        if pos is not None:
-            gx = int(ROI[0] * w + pos[0] * (ROI[2] - ROI[0]) * w)
-            gy = int(ROI[1] * h + pos[1] * (ROI[3] - ROI[1]) * h)
-            cv2.circle(frame, (gx, gy), 15, (0, 0, 255), 3)
-        cv2.putText(frame, f"Frame {i}/{n_frames}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
-        cv2.imshow("Coreografia", frame)
-        cv2.imshow("Mascara", pasos["2_morfologia"])
-
-        key = cv2.waitKey(1) & 0xFF
-        if key == ord("q"):
-            break
-        elif key == ord("s"):
-            os.makedirs(RESULTS_FOLDER, exist_ok=True)
-            for nombre, img in pasos.items():
-                write_image(RESULTS_FOLDER, f"{nombre}.jpg", img)
-            print("Pasos guardados en", RESULTS_FOLDER)
     i += 1
 
 cap.release()
-if SHOW:
-    cv2.destroyAllWindows()
 
 
-# ---------- Rellenar los frames sin guante ----------
+"""
+RELLENAR LOS FRAMES QUE NO TIENEN GUANTE
+"""
 xs = np.array(xs)
 ys = np.array(ys)
 detectado = ~np.isnan(xs)
 print(f"Guante detectado en {detectado.sum()} de {len(xs)} frames ({100 * detectado.mean():.1f} %)")
 
-# Interpolación lineal entre la detección anterior y la siguiente
+#interpolación lineal entre la detección anterior y la siguiente
 frames = np.arange(len(xs))
 if detectado.sum() >= 2:
     xs = np.interp(frames, frames[detectado], xs[detectado])
     ys = np.interp(frames, frames[detectado], ys[detectado])
 
-t = frames / frame_rate   # tiempo en segundos de cada frame
+t = frames / frame_rate   #tiempo en segundos de cada frame
 
 
-# ---------- Guardar ----------
+"""
+GUARDADO DE LA COREOGRAFIA
+"""
 np.savez(OUT_PATH, t=t, x=xs, y=ys, detectado=detectado, fps=frame_rate)
 print("Coreografía guardada en", OUT_PATH)

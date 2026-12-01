@@ -106,13 +106,3 @@ print("Root mean squared reprojection error:\n", rms)
 os.makedirs("data/calibration", exist_ok=True)
 np.savez("data/calibration/calib.npz", intrinsics=intrinsics, dist_coeffs=dist_coeffs, rms=rms)
 print("Parámetros guardados en data/calibration/calib.npz")
-
-
-"""
-#corrección de distorsión
-# Imagen original y corregida lado a lado, para el informe
-undistorted = cv2.undistort(imgs[0], intrinsics, dist_coeffs)
-comparison = np.hstack((imgs[0], undistorted))
-write_image("data/calibration/undistort_demo.jpg", comparison)
-show_image("Original vs corregida", comparison)
-"""
