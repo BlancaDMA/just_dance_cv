@@ -1,6 +1,6 @@
 # JUST DANCE – Computer Vision
 
-Proyecto final de Visión por Ordenador I – ICAI
+Proyecto final de Visión por Ordenador por Aixa García Gutiérrez y Blanca Durán Martínez-Aedo.
 
 ## 1. Descripción del proyecto
 
@@ -36,7 +36,7 @@ Para instalar las librerías necesarias:
 pip install opencv-python numpy pygame moviepy
 ```
 
-Se recomienda utilizar el entorno de trabajo de las prácticas de Visión por Ordenador (`voi-lab`).
+Se recomienda usa un entorno de trabajo.
 
 ## 3. Estructura del proyecto
 
@@ -145,7 +145,7 @@ Estas técnicas están basadas principalmente en los contenidos y prácticas rea
 Desde la carpeta principal del proyecto, activamos el entorno de trabajo:
 
 ```bash
-conda activate voi-lab
+conda activate voi-lab 
 ```
 
 Si utilizamos la calibración y la coreografía incluidas en el proyecto, únicamente es necesario ejecutar:
@@ -176,11 +176,9 @@ Una vez iniciado el programa:
 
 ## 7. Limitaciones y posibles mejoras
 
-Durante el desarrollo del proyecto hemos encontrado diferentes dificultades relacionadas con la iluminación, las oclusiones del guante, las diferencias corporales y los retrasos del jugador respecto al bailarín.
+Durante el desarrollo del proyecto hemos encontrado diferentes dificultades relacionadas con la iluminación, las ocultaciones del guante, las diferencias corporales y los retrasos del jugador respecto al bailarín.
 
-Aunque hemos introducido diferentes soluciones para reducir estos problemas, planteamos las siguientes mejoras:
-
-- Seguimiento de ambas manos.
+Además planteamos las siguientes mejoras para un futuro:
 - Detección automática de las referencias corporales.
 - Incorporación de diferentes canciones.
 - Diferentes niveles de dificultad.
