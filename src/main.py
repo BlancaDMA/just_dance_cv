@@ -1,23 +1,3 @@
-"""
-JUST DANCE CV - programa principal.
-
-Flujo (diagrama de bloques del enunciado):
-    Calibración (offline, se carga calib.npz)
-        -> SISTEMA DE SEGURIDAD: detector de patrones + decodificador de secuencias
-        -> SISTEMA PROPUESTO: preparación -> cuenta atrás -> baile (tracker + puntuación) -> resultados
-    Salida de vídeo en todo momento, con los FPS en pantalla.
-
-Antes de jugar, una sola vez:
-    python src/calibration/calibrate.py          -> data/calibration/calib.npz
-    python src/game/extract_choreography.py      -> data/choreographies/coreografia.npz
-    python src/game/mark_video_reference.py      -> data/choreographies/coreografia_ref.npz
-    python src/game/extract_audio.py             -> data/choreographies/coreografia.wav
-
-Uso:
-    python src/main.py
-
-Teclas: q / ESC salir  |  f pantalla completa  |  r resetear (seguridad, preparación y resultados)
-"""
 import cv2
 import numpy as np
 import os
@@ -30,18 +10,14 @@ from game.mark_video_reference import marcar_referencias
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  #Encontramos la carpeta
 sys.path.append(os.path.join(ROOT, "src", "seguridad"))
 
-from pattern_detector import detect_pattern
+from security_system import sistema_seguridad, PASSWORD
 from sequence_decoder import SequenceDecoder
 from tracker import seleccionar_color_guante, detectar_guante  #usamos las funciones del tracker
 
 
 HAY_PYGAME = True
-PASSWORD = ["circulo", "triangulo", "circulo", "lineas"]
-
-
 ANCHO, ALTO = 1280, 720    #Nuestro tamaño de la pantalla del juego
 INSET_W, INSET_H = 384, 288      #recuadro de la cámara arriba a la derechadonde nos vemos a nosotros
-ROI_SEGURIDAD = 260               #Cuadrado para las imagenes de seguridad
 CAJA_GUANTE = 40    #Cuadrado para elegir el color del guante, tenemos que taparlo entero
 
 ROI_VIDEO = (0.25, 0.15, 0.75, 0.85)    #Definimos el mismo ROI que en extract_choreography.py
@@ -233,312 +209,266 @@ def main():
         if evento == cv2.EVENT_LBUTTONDOWN:
             clics.append((x, y))
     cv2.setMouseCallback(VENTANA, guardar_clic)  #Cada vez que hagamos click hay que guardarlo
+
     
-
-    # ---------- Estado ----------
-    estado = "SEGURIDAD"
+    estado = "SEGURIDAD"   #Creamos el estado de seguridad que es el primer requisito para que el juego funcione
     decoder = SequenceDecoder(PASSWORD)
-    t_estado = time.time()            # cuándo se entró en el estado actual
-    hsv_min = hsv_max = None
-    congelado = None                  # frame congelado para marcar hombros/cadera
-    puntos_jugador = []
+    t_estado = time.time()            #Nos quedamos con cuando entramos para calcular cuanto timpo llevamos
+    hsv_min = hsv_max = None    #Para los colores del guante
+    congelado = None             
+    puntos_jugador = []   #Los puntos de los hombros y caderas de la persona que juega
     origen_jugador = escala_jugador = None
-    prev = time.time()
+    tiempo_anterior = time.time()
 
-    def cambiar(nuevo):
+    def cambiar(nuevo):  #Para ir cambiando de estado
         nonlocal estado, t_estado
-        estado, t_estado = nuevo, time.time()
+        estado = nuevo
+        t_estado = time.time()
 
-    def reiniciar_partida():
-        nonlocal i_video, frame_video, puntuacion, conteo, ventana_puntos, inicio_ventana
-        nonlocal mensaje, t_mensaje, precision, inicio_reloj
+    def reiniciar_partida():   #reiciar la partida sin tener que cerrar el programa
+        nonlocal i_video, frame_video, puntuacion, conteo, ventana_puntos, inicio_ventana, mensaje, t_mensaje, precision, inicio_reloj
         video.set(cv2.CAP_PROP_POS_FRAMES, 0)
         i_video, frame_video = -1, primer_frame_video
-        puntuacion, conteo = 0, {"PERFECT": 0, "GOOD": 0, "MISS": 0}
-        ventana_puntos, inicio_ventana = [], 0.0
+        puntuacion = 0
+        conteo = {"PERFECT": 0, "GOOD": 0, "MISS": 0}
+        ventana_puntos = [] 
+        inicio_ventana = 0.0
         mensaje, t_mensaje, precision = None, 0, []
         inicio_reloj = None
 
+    #Definimos todas las variables para poder modificarlas con nonlocal
     i_video = frame_video = puntuacion = conteo = ventana_puntos = inicio_ventana = None
     mensaje = t_mensaje = precision = inicio_reloj = None
-    reiniciar_partida()
+    reiniciar_partida()   #inicializamos la partida
 
     while True:
-        frame = corregir_camara(camara, intrinsics, dist_coeffs)
-        if frame is None:
+        frame = corregir_camara(camara, intrinsics, dist_coeffs)   #Vamos cogiendo y corregiendo las imagenes
+        if frame is None:   #comprobamos si hay imagen
             break
-        canvas = lienzo()
-        tecla = cv2.waitKey(1) & 0xFF
+        canvas = lienzo()   #Crear la pantalla
+        tecla = cv2.waitKey(1) & 0xFF   #Ver que tecla hemos presionado, despues veremos que cada tecla se usa para algo
 
-        # ==================================================
-        # 1. SISTEMA DE SEGURIDAD
-        # ==================================================
+        
+        #Sistema de seguridad----------------
+        
         if estado == "SEGURIDAD":
-            x0 = cam_w // 2 - ROI_SEGURIDAD // 2
-            y0 = cam_h // 2 - ROI_SEGURIDAD // 2
-            roi = frame[y0:y0 + ROI_SEGURIDAD, x0:x0 + ROI_SEGURIDAD]
-            patron, _ = detect_pattern(roi)
-            resultado = decoder.update(patron)
 
-            color = (0, 255, 0) if patron else (255, 255, 255)
-            cv2.rectangle(frame, (x0, y0), (x0 + ROI_SEGURIDAD, y0 + ROI_SEGURIDAD), color, 2)
-            if decoder.contador > 0:
-                largo = int(ROI_SEGURIDAD * decoder.contador / decoder.frames_estable)
-                cv2.rectangle(frame, (x0, y0 + ROI_SEGURIDAD + 5), (x0 + largo, y0 + ROI_SEGURIDAD + 12), (0, 255, 0), -1)
-            camara_completa(canvas, frame)
+            acceso, t_estado = sistema_seguridad(frame, canvas, decoder, tecla, t_estado, camara_completa, texto)  #Comprobamos si pasa el sistema de  seguridad
 
-            texto(canvas, "Introduce la contrasena con las tarjetas", 60, 1.0)
-            texto(canvas, f"Patron: {patron}", ALTO - 90, 0.8, color)
-            for k in range(len(PASSWORD)):
-                c = (ANCHO // 2 - 45 + k * 30, ALTO - 50)
-                if k < len(decoder.secuencia):
-                    cv2.circle(canvas, c, 10, (0, 255, 255), -1)
-                else:
-                    cv2.circle(canvas, c, 10, (255, 255, 255), 2)
-
-            if resultado == "CONCEDIDO":
-                texto(canvas, "ACCESO CONCEDIDO", ALTO // 2, 2.0, (0, 255, 0), 4)
-                if time.time() - t_estado > 1.5:
-                    clics.clear()
-                    cambiar("PREP_COLOR")
-            elif resultado == "DENEGADO":
-                texto(canvas, "ACCESO DENEGADO", ALTO // 2, 2.0, (0, 0, 255), 4)
-                if time.time() - t_estado > 2:
-                    decoder.reset()
-            else:
-                t_estado = time.time()      # el tiempo del mensaje empieza a contar al acertar/fallar
-            if tecla == ord("r"):
-                decoder.reset()
-
-        # ==================================================
-        # 2. PREPARACIÓN: color del guante
-        # ==================================================
+            #Si se concede el acceso pasamos a preparar el juego
+            if acceso:
+                clics.clear()
+                cambiar("PREP_COLOR")
+        
+        #COLOR DEL GUANTE ---------------
         elif estado == "PREP_COLOR":
+            #Creamos un recuadro centrado en la imagen para seleccionar el color del guante
             caja = (cam_w // 2 - CAJA_GUANTE // 2, cam_h // 2 - CAJA_GUANTE // 2, CAJA_GUANTE, CAJA_GUANTE)
             dibujo = frame.copy()
             cv2.rectangle(dibujo, (caja[0], caja[1]), (caja[0] + caja[2], caja[1] + caja[3]), (0, 255, 255), 2)
             camara_completa(canvas, dibujo)
             texto(canvas, "Tapa el recuadro amarillo con el guante", 60, 1.0)
             texto(canvas, "y pulsa ESPACIO", 105, 1.0)
-            if tecla == 32:
-                colores = seleccionar_color_guante(frame, caja)  #change
-                if colores is not None:  #change
-                    hsv_min, hsv_max = colores  #change
-                    cambiar("PREP_CUERPO")
+            if tecla == 32:   #Al pulsar el espacio nos quedamos con el rectangulo de color
+                colores = seleccionar_color_guante(frame, caja)  
+                if colores is not None:  
+                    hsv_min, hsv_max = colores  
+                    cambiar("PREP_CUERPO")   #cuando tenemos el color pasamos al sigueinte estado
 
-        # ==================================================
-        # 3. PREPARACIÓN: referencia del cuerpo de la jugadora
-        # ==================================================
-        elif estado == "PREP_CUERPO":
-            if congelado is None:
+        #REFERENCIAS DEL JUGADOR ------------
+        elif estado == "PREP_CUERPO":  #Pasamos a pedir las medidas del jugador para la comparacion con el video
+            if congelado is None:  #mientras que no hayamos hecho la foto
                 dibujo = frame.copy()
                 detectar_guante(dibujo, hsv_min, hsv_max)
                 camara_completa(canvas, dibujo)
                 texto(canvas, "Colocate de cuerpo entero", 60, 1.0)
                 texto(canvas, "(comprueba que el recuadro verde sigue al guante)", 100, 0.7)
-                restante = TIEMPO_FOTO - (time.time() - t_estado)
-                if restante > 0:
+                restante = TIEMPO_FOTO - (time.time() - t_estado)   #Damos un tiempo para colocarse antes de ahcer la foto
+                if restante > 0:  
                     texto(canvas, f"Foto en {int(np.ceil(restante))}", ALTO - 65, 1.5, (0, 255, 255), 3)
-                else:
+                else:   #Cuando se termine el tiempo nos quedamos con ese frame
                     congelado = frame.copy()
-                    puntos_jugador, clics[:] = [], []
-            else:
-                escala_c, x0_c = camara_completa(canvas, congelado)
-                for (cx, cy) in clics:
+                    puntos_jugador.clear()
+                    clics.clear()
+            else:   #ya podemos seleccionar los hombros y cadera
+                escala_c, x0_c = camara_completa(canvas, congelado)  #Enseñamos la foto que hemos hecho
+                pasos = ["Haz clic en el centro de los hombros", "Haz clic en el centro de la cadera"]
+                
+                for (cx, cy) in clics:  #Vamos guardando donde hacemos click
                     if len(puntos_jugador) < 2:
                         puntos_jugador.append(np.array([(cx - x0_c) / escala_c, cy / escala_c]))
                 clics.clear()
-                for p in puntos_jugador:
+
+                for p in puntos_jugador:  #pintamos los puntos en la pantalla
                     cv2.circle(canvas, (int(p[0] * escala_c + x0_c), int(p[1] * escala_c)), 8, (0, 255, 0), -1)
-                pasos = ["Haz clic en el centro de los HOMBROS", "Haz clic en el centro de la CADERA"]
                 if len(puntos_jugador) < 2:
                     texto(canvas, pasos[len(puntos_jugador)], 60, 1.0)
-                    texto(canvas, "Foto hecha: acercate para marcar | r: repetir", 100, 0.7)
+                    texto(canvas, "Foto hecha, pulsa r para repetir", 100, 0.7)
                 else:
-                    origen_jugador = puntos_jugador[0]
-                    escala_jugador = np.linalg.norm(puntos_jugador[1] - origen_jugador)
-                    if escala_jugador < 5:
+                    origen_jugador = puntos_jugador[0]   #el origen sera el centro de los hombros
+                    escala_jugador = np.linalg.norm(puntos_jugador[1] - origen_jugador)  #La distancia entre caderas y hombros sera la escala del jugador
+                    if escala_jugador < 5:  #Si estan demasiado juntos volvemos a seleccionar
                         puntos_jugador = []
-                    else:
+                    else:   #Cuando tenemos todo pasamos colocarnos
                         congelado = None
                         reiniciar_partida()
                         cambiar("CUENTA_ATRAS")
-            if tecla == ord("r"):
+            if tecla == ord("r"):   #Si pulsamos r volvemos a empezar este proceso
                 congelado, puntos_jugador = None, []
                 clics.clear()
                 cambiar("PREP_CUERPO")
 
-        # ==================================================
-        # 4. CUENTA ATRÁS
-        # ==================================================
-        elif estado == "CUENTA_ATRAS":
+        #COLOCACION ----------------
+        elif estado == "CUENTA_ATRAS":  #Damos tiempo para que el jugador se ponga en sus puntos
             dibujo = frame.copy()
             detectar_guante(dibujo, hsv_min, hsv_max)
             escala_c, x0_c = camara_completa(canvas, dibujo)
 
-            # dibujamos los puntos de la foto sobre la imagen actual de la camara
+            #Dibujamos los puntos de la foto sobre la imagen actual de la camara
             for p in puntos_jugador:
                 cv2.circle(canvas, (int(p[0] * escala_c + x0_c), int(p[1] * escala_c)), 8, (0, 255, 0), -1)
 
+            #Damos las instrucciones
             texto(canvas, "Vuelve a colocarte en los puntos verdes", 60, 1.0)
             texto(canvas, "Haz coincidir tus hombros y tu cadera", 100, 0.8)
             texto(canvas, "r: repetir foto", ALTO - 25, 0.7)
             restante = TIEMPO_COLOCACION - (time.time() - t_estado)
 
-            if tecla == ord("r"):
+            if tecla == ord("r"):  #Volvemos a hacer la foto de las medidas
                 congelado, puntos_jugador = None, []
                 clics.clear()
                 cambiar("PREP_CUERPO")
             elif restante > 0:
                 texto(canvas, f"Empieza en {int(np.ceil(restante))}", ALTO - 65, 1.5, (0, 255, 255), 3)
-            else:
+            else:  #Cuando se termina el tiempo empieza el juego, activamos la musica
                 texto(canvas, "YA!", ALTO - 65, 1.5, (0, 255, 0), 3)
                 if musica:
                     pygame.mixer.music.play()
                 inicio_reloj = time.perf_counter()
                 cambiar("BAILE")
 
-        # ==================================================
-        # 5. BAILE
-        # ==================================================
+        #BAILE -----------------
         elif estado == "BAILE":
-            # El reloj lo marca la música: así el vídeo no se desincroniza aunque vaya lento
+            #Vemos calculando cuanto tiempo llevamos en funcion de la musica
             if musica and pygame.mixer.music.get_pos() >= 0:
                 tiempo = pygame.mixer.music.get_pos() / 1000
             else:
                 tiempo = time.perf_counter() - inicio_reloj
-            objetivo = int(tiempo * fps_video)
+            
+            objetivo = int(tiempo * fps_video)  #Calculamos que parte del video deberiamos de estar reproduciendo
 
+            #Si llegamos al final del video paramos la musica y vamos a resultados
             if objetivo >= n_frames:
                 if musica:
                     pygame.mixer.music.stop()
                 cambiar("RESULTADOS")
-                continue
+                continue  #Para pasar a la proxima iteracion y no continuar con esta
 
-            # Avanzar el vídeo hasta el frame que toca (grab salta frames sin decodificarlos)
+            #Avanzamos el vídeo hasta el frame que toca 
             nuevo_frame = objetivo > i_video
-            while i_video < objetivo - 1:
+            while i_video < objetivo - 1:   #Si vamos atrasados nos saltamos esos frames para que el video vaya sincronizado a la musica
                 video.grab()
                 i_video += 1
-            if i_video < objetivo:
+            if i_video < objetivo:   #leemos el frame que nos interesa
                 ret, f = video.read()
                 if ret:
                     frame_video = f
                 i_video += 1
 
             dibujo = frame.copy()
+            #Detectamos la posicion del guante en la camara
             mano_jugador = detectar_guante(dibujo, hsv_min, hsv_max)
-            canvas[:] = cv2.resize(frame_video, (ANCHO, ALTO))
+            canvas[:] = cv2.resize(frame_video, (ANCHO, ALTO))  
 
-            #change: solo entramos si se ha detectado el guante del bailarin
+            #Si detectamos el guante del bailarin
             if detectado[i_video]:
 
+                #Pasamos las coordenadas del guante de la ROI al video entero y normalizamos
                 mano_video = coordenadas_video(xs[i_video], ys[i_video], vid_w, vid_h)
                 mano_video_norm = normalizar(mano_video, origen_video, escala_video)
 
-                # Dónde debería estar el guante de la jugadora (círculo azul en su cámara)
+                #Donde deberia estar el guante del jugador
                 obj = origen_jugador + mano_video_norm * escala_jugador
-
-                #change: comprobamos si el punto azul esta dentro de nuestra camara
+                #Comprobamos si el punto que nos piden esta dentro de nuestra camara
                 punto_visible = dentro_camara(obj, cam_w, cam_h)
 
-                #change: comprobamos si el bailarin tiene la mano cerca del torso
+                #Comprobamos si el bailarin tiene la mano cerca del torso
                 mano_cerca_cuerpo = cerca_cuerpo(mano_video_norm)
 
-                if punto_visible:
+                if punto_visible:   #Si el punto del bailarin esta dentro de nuestra camara vemos donde deberia de estar nuestro guante
                     cv2.circle(dibujo, tuple(obj.astype(int)), 12, (255, 0, 0), 2)
 
-                #change: solo puntuamos si tenemos una referencia visible
-                #y la mano del bailarin no esta pegada a su cuerpo
+                #Parapuntutar necesitamos tener un frame nuevo, que el guante del bailin sea visible y que no este muy cerca de su torso
                 if nuevo_frame and punto_visible and not mano_cerca_cuerpo:
 
-                    # calculamos cuantos frames de retraso permitimos
+                    #Calculamos cuantos frames de retraso permitimos
                     frames_retraso = int(TOLERANCIA_TIEMPO * fps_video)
-
-                    # calculamos desde que frame empezamos a comparar
                     frame_inicio = max(0, i_video - frames_retraso)
 
-                    puntuaciones = []
+                    puntuaciones = []  #Vamos a ir guardando las puntuaciones
 
-                    #change: variable para saber si el bailarin
-                    #ha escondido el guante hace poco
-                    guante_oculto_recientemente = False
+                    guante_oculto_recientemente = False  #Si por ejemplo esconde el guante detras de la espalda
 
+                    mano_jugador_norm = None
                     if mano_jugador is not None:
+                        #Normalizamos la posicion de nuestro guante si se ha detectado
                         mano_jugador_norm = normalizar(mano_jugador, origen_jugador, escala_jugador)
-                    else:
-                        mano_jugador_norm = None
+                                            
 
-                    # recorremos los frames anteriores para permitir retraso
+                    # Recorremos los frames anteriores para permitir retraso, necesitamos ver donde esstaba la mano del jugador para poder comparar la nuestra en el pasado
                     for j in range(frame_inicio, i_video + 1):
 
-                        #change: si no se ha detectado el guante del bailarin
-                        #guardamos que ha estado oculto recientemente
+                        #Si no detectamos el guante del bailarin ignoramos el frame
                         if not detectado[j]:
                             guante_oculto_recientemente = True
                             continue
 
+                        #Obtenemos y normalizamos la posicion anterior del guante del bailarin
                         mano_video_anterior = coordenadas_video(xs[j], ys[j], vid_w, vid_h)
                         mano_video_anterior_norm = normalizar(mano_video_anterior, origen_video, escala_video)
 
-                        #change: calculamos donde estaria ese punto en nuestra camara
+                        #calculamos donde estaria ese punto en nuestra camara
                         obj_anterior = origen_jugador + mano_video_anterior_norm * escala_jugador
 
-                        #change: tampoco tenemos en cuenta las posiciones anteriores
-                        #si la mano estaba cerca del cuerpo o fuera de nuestra camara
-                        if cerca_cuerpo(mano_video_anterior_norm) or not dentro_camara(obj_anterior, cam_w, cam_h):
+                        if cerca_cuerpo(mano_video_anterior_norm) or not dentro_camara(obj_anterior, cam_w, cam_h):  #mismo criterio que antes para no tener en cuenta el guante
                             guante_oculto_recientemente = True
                             continue
 
-                        # comparamos las manos si se ha detectado nuestro guante
+                        #Comparamos las manos si se ha detectado nuestro guante
                         if mano_jugador_norm is not None:
                             puntos = comparar_manos(mano_video_anterior_norm, mano_jugador_norm)
                             puntuaciones.append(puntos)
 
-                    #change: si no se detecta nuestro guante
-                    if mano_jugador_norm is None:
-
-                        # si el bailarin ha escondido el guante hace poco
-                        #puede que nosotros sigamos con la mano detras
-                        if guante_oculto_recientemente:
+                    if mano_jugador_norm is None:  #Si no detectamos nuestro guante, si tampoco esta el guante del bailarin esta bien si si que esta estamos fallando
+                        if guante_oculto_recientemente:  
                             p = None
-
-                        # si el bailarin lleva tiempo mostrando la mano
-                        #entonces si lo contamos como un fallo
                         else:
                             p = 0
 
-                    #change: si tenemos la mano cerca del cuerpo y el bailarin
-                    #acaba de sacarla damos un margen para no penalizarnos
-                    elif cerca_cuerpo(mano_jugador_norm) and guante_oculto_recientemente:
+                    elif cerca_cuerpo(mano_jugador_norm) and guante_oculto_recientemente:   #Si tenemos la mano cerca del torso y el bailin escondida no se cuenta pero no penaliza
                         p = None
 
                     else:
-                        # nos quedamos con la mejor puntuacion
+                        #Nos quedamos con la mejor puntuacion
                         p = max(puntuaciones) if puntuaciones else None
 
-                    #change: solo guardamos los frames que podemos evaluar
-                    #None significa que no tenemos suficiente informacion
-                    #0 significa que hemos hecho mal el movimiento
-                    if p is not None:
-                        ventana_puntos.append(p)
+                    if p is not None: #Si existe puntuacion 
+                        ventana_puntos.append(p)  #Guardamos la puntuacion
                         precision.append(p)
 
-            # Cada VENTANA_MOVIMIENTO segundos se califica el movimiento
-            if tiempo - inicio_ventana >= VENTANA_MOVIMIENTO:
-
-                # si no hay puntuaciones no calculamos la media
-                #asi no damos un MISS si no hemos podido evaluar nada
-                if ventana_puntos:
-                    mensaje = calificar(np.mean(ventana_puntos))
-                    conteo[mensaje] += 1
+            
+            if tiempo - inicio_ventana >= VENTANA_MOVIMIENTO:   #Vamos a dar puntuacion al movimiento cada segundo
+                if ventana_puntos:  #Si tenemos algun valor calculamos
+                    mensaje = calificar(np.mean(ventana_puntos))   #Hacemos la media de las puntuaciones y vemos si tenemeos PERFECT, GOOD O MISS
+                    conteo[mensaje] += 1   #Actualizamos los resultados
                     puntuacion += PUNTOS[mensaje]
                     t_mensaje = time.time()
                 else:
-                    mensaje = None  #change: no mostramos ninguna calificacion
+                    mensaje = None  #Si no tenemos valores no mostramos ninguna calificacion
 
-                ventana_puntos, inicio_ventana = [], tiempo
+                ventana_puntos, inicio_ventana = [], tiempo   #Reiniciamos la lista que ocntiene nuestras calificaciones
 
+            #Parte de la interfaz con las puntuaciones
             pegar_inset(canvas, dibujo)
             texto(canvas, f"{puntuacion} pts", 50, 1.2, (255, 255, 255), 2, x=20)
 
@@ -547,39 +477,48 @@ def main():
 
             cv2.rectangle(canvas, (0, ALTO - 8), (int(ANCHO * objetivo / n_frames), ALTO), (0, 255, 255), -1)
 
-        # ==================================================
-        # 6. RESULTADOS
-        # ==================================================
+        #RESULTADOS ---------------
         elif estado == "RESULTADOS":
+            #Ponemos el fondo negro y los resultados de colores
             canvas[:] = (30, 20, 40)
             texto(canvas, "RESULTADOS", 120, 2.0, (0, 255, 255), 4)
             texto(canvas, f"{puntuacion} puntos", 230, 1.6)
-            for k, nombre in enumerate(["PERFECT", "GOOD", "MISS"]):
-                texto(canvas, f"{nombre}: {conteo[nombre]}", 320 + k * 60, 1.2, COLORES[nombre])
-            media = np.mean(precision) if precision else 0
+
+            #Mostramos cuantos PERFECT, GOOD y MISS ha conseguido el jugador
+            y = 320
+            for nombre in conteo:
+                texto(canvas, f"{nombre}: {conteo[nombre]}", y, 1.2, COLORES[nombre])
+                y += 60
+
+            #Calculamos la precision media de la partida
+            media = 0 
+            if precision:
+                media = np.mean(precision) 
+
+            
             texto(canvas, f"Precision media: {media:.1f} %", 530, 1.0)
             texto(canvas, "r: jugar otra vez   |   q: salir", 640, 0.8, (200, 200, 200))
-            if tecla == ord("r"):
+            if tecla == ord("r"):   #Si pulsamos r reiniciamos la partida
                 reiniciar_partida()
                 cambiar("CUENTA_ATRAS")
 
-        # ---------- FPS (obligatorio en el vídeo de la demo) ----------
+        #FPS -----------------
+        #Calculamos los FPS del juego a partir de los frames consecutivos
         ahora = time.time()
-        fps = 1 / max(ahora - prev, 1e-6)
-        prev = ahora
+        fps = 1 / max(ahora - tiempo_anterior, 1e-6)  #Dividimos el tiempo ahora - el del frame anterior
+        tiempo_anterior = ahora
         texto(canvas, f"FPS: {fps:.1f}", ALTO - 25, 0.7, (0, 255, 255), 2, x=20)
-
+        #Enseñamos los FPS
         cv2.imshow(VENTANA, canvas)
 
+        #Para cerrar el juego
         if tecla in (ord("q"), 27):
             break
-        if tecla == ord("f"):
-            pantalla_completa = not pantalla_completa
-            modo = cv2.WINDOW_FULLSCREEN if pantalla_completa else cv2.WINDOW_NORMAL
-            cv2.setWindowProperty(VENTANA, cv2.WND_PROP_FULLSCREEN, modo)
+        
 
     if musica:
-        pygame.mixer.music.stop()
+        pygame.mixer.music.stop()  #Paramos la musica
+    #Finalizamos todas las ventanas
     camara.release()
     video.release()
     cv2.destroyAllWindows()
