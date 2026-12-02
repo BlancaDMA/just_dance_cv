@@ -1,43 +1,186 @@
-<a href="https://x.com/nearcyan/status/1706914605262684394">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/lab-project-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/lab-project-light.png">
-    <img alt="Lab Session Image" src="assets/lab-project-light.png">
-  </picture>
-</a>
+# JUST DANCE – Computer Vision
 
+Proyecto final de Visión por Ordenador por Aixa García Gutiérrez y Blanca Durán Martínez-Aedo.
 
-**Welcome to the Lab Project of Computer *Vision I* at Comillas ICAI**. Here, you will find all the necessary files to start your project 💻📷
+## 1. Descripción del proyecto
 
+El objetivo de nuestro proyecto es desarrollar un videojuego inspirado en Just Dance utilizando técnicas de visión por ordenador.
 
-## Resources (WIP 🛠️)
+El juego reproduce un vídeo con una coreografía mientras captura los movimientos del jugador a través de una webcam. Mediante un guante de color llamativo, detectamos la posición de la mano del jugador y la comparamos con la del bailarín para asignar una puntuación en tiempo real.
 
-This laboratory session contains the following:
+Además, hemos incorporado un sistema de seguridad mediante el reconocimiento de patrones geométricos para acceder al videojuego.
 
-- 📄 **Guide**: A ``PDF`` guide with instructions to complete the session (currently only available in Spanish).
-- 💻 **Script**: a ``.ipynb`` or ``.py`` file to complete.
-- 📝 **Template**: A folder with a ``latex`` template used to generate the guide. You can reuse it to write your report.
-- 🧩 **Assets**: Files to style or improve documentation.
-- 📖 **README**: With links to motivate the session or to introduce the theory concepts.
+Todo el proyecto se ha desarrollado en Python utilizando principalmente OpenCV y aplicando las técnicas aprendidas durante las prácticas de la asignatura.
 
-The folder lab session folder is structured as follows:
+## 2. Materiales y requisitos
+
+### Materiales físicos
+
+- Ordenador con webcam.
+- Guante de un color llamativo, preferiblemente fosforito.
+- Tablero de ajedrez para la calibración de la cámara.
+- Tarjetas blancas con figuras geométricas negras.
+- Espacio suficiente para realizar la coreografía.
+
+### Software y librerías
+
+- Python.
+- OpenCV: procesamiento de imágenes y vídeos.
+- NumPy: operaciones matemáticas y tratamiento de coordenadas.
+- Pygame: reproducción de la música.
+- MoviePy: extracción del audio del vídeo original.
+
+Para instalar las librerías necesarias:
 
 ```bash
-.
-├── Lab_Project.pdf
-├── src
-│   └── test.py
-├── assets
-├── template
-└── README
+pip install opencv-python numpy pygame moviepy
 ```
 
-## Get ready 🤓 (WIP 🛠️)
-If you're not enrolled or don't have access to the theory, or just want a refresher, check out the resources below before starting the lab.
+Se recomienda usa un entorno de trabajo.
 
+## 3. Estructura del proyecto
 
-<h2 align="center" style="margin-bottom: 0px;">Here we go: Lab Project!</h2>
-<p align="center">
-  <img src="https://i.giphy.com/media/3orif60PUpLFuG4Sru/giphy.gif" width="300" style="margin-bottom: 0px;" />
-</p>
-<h3 align="center" style="margin-top: 0px;"> Hint: Don't be like Homer</h3>
+```text
+just_dance_cv/
+│
+├── data/
+│   ├── calibration/
+│   │   └── calib.npz
+│   │
+│   ├── calibration_images/
+│   │   └── Imágenes del tablero de calibración
+│   │
+│   └── choreographies/
+│       ├── coreografia.mp4
+│       ├── coreografia.wav
+│       ├── coreografia.npz
+│       └── coreografia_ref.npz
+│
+├── src/
+│   ├── calibration/
+│   │   ├── capture_images.py
+│   │   └── calibrate.py
+│   │
+│   ├── game/
+│   │   ├── extract_audio.py
+│   │   ├── extract_choreography.py
+│   │   └── mark_video_reference.py
+│   │
+│   ├── seguridad/
+│   │   ├── pattern_detector.py
+│   │   ├── sequence_decoder.py
+│   │   └── security_system.py
+│   │
+│   ├── tracker.py
+│   ├── main.py
+│   └── test.py
+│
+├── results/
+│   └── security/
+│
+├── assets/
+├── template/
+├── Lab_Project.pdf
+└── README.md
+```
+
+## 4. Funcionamiento del proyecto
+
+### Calibración de la cámara
+
+Realizamos una calibración mediante fotografías de un tablero de ajedrez para obtener los parámetros intrínsecos de la cámara y corregir la distorsión de las imágenes capturadas por la webcam.
+
+### Sistema de seguridad
+
+Para acceder al videojuego, el usuario debe mostrar una serie de tarjetas con figuras geométricas. Mediante el procesamiento de imágenes, la detección de contornos y la transformada de Hough, reconocemos los patrones y comprobamos que la secuencia introducida sea correcta.
+
+La contraseña es:
+
+**Círculo → Triángulo → Círculo → Líneas**
+
+### Extracción de la coreografía
+
+Procesamos previamente el vídeo original para obtener las coordenadas del guante del bailarín en cada frame. Guardamos esta información para evitar tener que procesar el vídeo durante la partida.
+
+### Seguimiento del jugador
+
+Al iniciar el juego, el usuario selecciona el color de su guante. Mediante segmentación en HSV, operaciones morfológicas y detección de contornos, obtenemos la posición de su mano en tiempo real.
+
+### Comparación de movimientos
+
+Seleccionamos dos referencias corporales, los hombros y la cadera, tanto del bailarín como del jugador. Esto nos permite normalizar las coordenadas y comparar las posiciones independientemente de las diferencias iniciales de tamaño y distancia a la cámara.
+
+Además, hemos introducido una tolerancia temporal para permitir pequeños retrasos y determinadas condiciones para evitar penalizar al jugador cuando el guante queda oculto detrás del cuerpo.
+
+### Sistema de puntuación
+
+Comparamos las posiciones de ambos guantes mediante la distancia euclídea y asignamos una calificación en función de su similitud.
+
+| Calificación | Puntos |
+|--------------|--------|
+| PERFECT | 100 |
+| GOOD | 50 |
+| MISS | 0 |
+
+Al finalizar la canción, se muestra la puntuación total y las estadísticas de la partida.
+
+## 5. Técnicas de visión por ordenador utilizadas
+
+- Calibración de cámara y corrección de distorsión.
+- Selección de regiones de interés (ROI).
+- Conversión entre espacios de color.
+- Segmentación mediante máscaras HSV.
+- Filtrado gaussiano y binarización de Otsu.
+- Operaciones morfológicas.
+- Detección y aproximación de contornos.
+- Cálculo de centroides mediante momentos.
+- Detector de bordes de Canny.
+- Transformada de Hough.
+- Normalización e interpolación de coordenadas.
+
+Estas técnicas están basadas principalmente en los contenidos y prácticas realizadas durante la asignatura.
+
+## 6. Cómo ejecutar el proyecto
+
+Desde la carpeta principal del proyecto, activamos el entorno de trabajo:
+
+```bash
+conda activate voi-lab 
+```
+
+Si utilizamos la calibración y la coreografía incluidas en el proyecto, únicamente es necesario ejecutar:
+
+```bash
+python src/main.py
+```
+
+Una vez iniciado el programa:
+
+1. Introducir la contraseña mediante las tarjetas.
+2. Seleccionar el color del guante.
+3. Colocarse delante de la cámara para realizar la fotografía.
+4. Seleccionar el centro de los hombros y de la cadera.
+5. Volver a colocarse utilizando los puntos verdes como referencia.
+6. Esperar a que termine la cuenta atrás y comenzar a bailar.
+7. Consultar los resultados al finalizar la canción.
+
+### Controles
+
+| Tecla | Función |
+|-------|---------|
+| ESPACIO | Seleccionar el color del guante |
+| Clic izquierdo | Seleccionar las referencias corporales |
+| R | Reiniciar o repetir |
+| S | Guardar imágenes intermedias del sistema de seguridad |
+| Q / ESC | Salir del programa |
+
+## 7. Limitaciones y posibles mejoras
+
+Durante el desarrollo del proyecto hemos encontrado diferentes dificultades relacionadas con la iluminación, las ocultaciones del guante, las diferencias corporales y los retrasos del jugador respecto al bailarín.
+
+Además planteamos las siguientes mejoras para un futuro:
+- Detección automática de las referencias corporales.
+- Incorporación de diferentes canciones.
+- Diferentes niveles de dificultad.
+- Posibilidad de jugar con varios jugadores.
+- Mayor robustez frente a cambios de iluminación.
