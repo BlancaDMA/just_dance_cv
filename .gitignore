@@ -1,6 +1,24 @@
-   __pycache__/
-   *.pyc
-   .vscode/
-   Lab_Project.pdf
-   *.mp4
-   *.avi
+# Python
+__pycache__/
+*.pyc
+
+# Editor y sistema
+.vscode/
+.DS_Store
+
+# Vídeos de prueba (el de la coreografía sí se sube)
+*.avi
+
+# Archivos auxiliares de LaTeX (template/)
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.bcf
+*.blg
+*.run.xml
+*-SAVE-ERROR
